@@ -24,11 +24,44 @@
   let postTranscripts = $derived(data.postTranscripts);
   let postAutomations = $derived(data.postAutomations);
 
-  let posts = $derived(postsData as ContentItem[]);
+  let extraPosts = $state<ContentItem[]>([]);
+  let hasMorePosts = $state(false);
+  let nextPostsCursor = $state<string | null>(null);
+  let loadingMorePosts = $state(false);
+
+  let posts = $derived([...(data.postsData as ContentItem[]), ...extraPosts]);
   let isCalendarOpen = $state(false);
   let isSyncing = $state(false);
   let lastUpdated = $state<string | null>(null);
   let syncError = $state<{ type?: string; message?: string; occurred_at?: string } | null>(null);
+
+  $effect(() => {
+    extraPosts = [];
+    hasMorePosts = Boolean(data.hasMorePosts);
+    nextPostsCursor = data.nextPostsCursor ?? null;
+  });
+
+  async function loadMorePosts() {
+    if (!hasMorePosts || !nextPostsCursor || loadingMorePosts) return;
+    loadingMorePosts = true;
+    try {
+      const params = new URLSearchParams({
+        account: data.account,
+        cursor: nextPostsCursor,
+        limit: "40"
+      });
+      const res = await fetch(`/api/posts?${params.toString()}`);
+      const json = await res.json();
+      if (Array.isArray(json?.items)) {
+        extraPosts = [...extraPosts, ...json.items];
+        hasMorePosts = Boolean(json.hasMore);
+        nextPostsCursor = json.nextCursor ?? null;
+      }
+    } catch {
+    } finally {
+      loadingMorePosts = false;
+    }
+  }
 
   $effect(() => {
     lastUpdated = rawData?.last_updated || null;
@@ -112,7 +145,7 @@
   });
 </script>
 
-<CalendarSidebar bind:isOpen={isCalendarOpen} {posts} />
+<CalendarSidebar bind:isOpen={isCalendarOpen} {posts} {hasMorePosts} {loadingMorePosts} onLoadMore={loadMorePosts} />
 
 <div class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
   <AccountHeader

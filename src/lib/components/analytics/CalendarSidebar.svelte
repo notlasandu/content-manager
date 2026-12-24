@@ -4,7 +4,19 @@
   import BottomSheet from "./BottomSheet.svelte";
   import MobileAgendaCalendar from "./MobileAgendaCalendar.svelte";
 
-  let { isOpen = $bindable(false), posts = [] }: { isOpen: boolean, posts: ContentItem[] } = $props();
+  let {
+    isOpen = $bindable(false),
+    posts = [],
+    hasMorePosts = false,
+    loadingMorePosts = false,
+    onLoadMore
+  }: {
+    isOpen: boolean;
+    posts: ContentItem[];
+    hasMorePosts?: boolean;
+    loadingMorePosts?: boolean;
+    onLoadMore?: () => void;
+  } = $props();
 
   function close() {
     isOpen = false;
@@ -34,6 +46,15 @@
           <svg class="w-5 h-5 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
           Content Calendar
         </h2>
+        {#if hasMorePosts && onLoadMore}
+          <button
+            onclick={onLoadMore}
+            disabled={loadingMorePosts}
+            class="ml-auto mr-3 text-xs font-medium px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50"
+          >
+            {loadingMorePosts ? 'Loading...' : 'Load older posts'}
+          </button>
+        {/if}
         <button onclick={close} aria-label="Close calendar" class="p-2 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
