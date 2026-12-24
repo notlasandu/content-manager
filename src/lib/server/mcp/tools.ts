@@ -413,7 +413,13 @@ export async function handleTool(name: string, args: any): Promise<any> {
 		const sortBy = args?.sortBy || 'likes';
 		const limit = Math.min(Number(args?.limit) || 10, 50);
 		if (sortBy === 'reach' || sortBy === 'views') {
-			const { data, error } = await supabase.from('content_posts').select('*').eq('account_id', accountId).eq('status', 'POSTED');
+			const { data, error } = await supabase
+				.from('content_posts')
+				.select('id, account_id, title, status, scheduled_date, description, likes, comments, shares, thumbnail, metadata')
+				.eq('account_id', accountId)
+				.eq('status', 'POSTED')
+				.order('scheduled_date', { ascending: false })
+				.limit(200);
 			if (error) throw new Error(error.message);
 			const sorted = (data || []).sort((a: any, b: any) => (b.metadata?.[sortBy] || 0) - (a.metadata?.[sortBy] || 0)).slice(0, limit);
 			return ok({ count: sorted.length, top_posts: sorted });
@@ -434,7 +440,10 @@ export async function handleTool(name: string, args: any): Promise<any> {
 			: 'id, account_id, title, status, scheduled_date, description, likes, comments, shares, metadata, created_at, updated_at';
 		let postsQ = supabase.from('content_posts').select(postCols).eq('account_id', accountId);
 		if (args?.postId) postsQ = postsQ.eq('id', args.postId);
-		else if (status !== 'ALL') postsQ = postsQ.eq('status', status);
+		else {
+			if (status !== 'ALL') postsQ = postsQ.eq('status', status);
+			postsQ = postsQ.order('scheduled_date', { ascending: false }).limit(Math.max(limit * 3, 100));
+		}
 		const [postsRes, autosRes, snapshotRes, strategyRes] = await Promise.all([
 			postsQ,
 			supabase.from('automations').select('id, name, trigger_source, trigger_value, response_content, specific_media_id, is_active'),
@@ -496,7 +505,8 @@ async function handleAutomationTool(name: string, args: any) {
 	if (!user) throw new Error('No active user found in database.');
 
 	if (name === 'list_automations') {
-		let q = supabase.from('automations').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
+		const limit = Math.min(Number(args?.limit) || 100, 200);
+		let q = supabase.from('automations').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(limit);
 		if (args?.triggerSource && args.triggerSource !== 'all') q = q.eq('trigger_source', args.triggerSource);
 		if (args?.activeOnly === true) q = q.eq('is_active', true);
 		const { data, error } = await q;
@@ -604,11 +614,20 @@ async function handleAutomationTool(name: string, args: any) {
 
 async function handleContentTool(name: string, args: any, accountId: string) {
 	if (name === 'list_content_pipeline') {
-		let q = supabase.from('content_posts').select('*').eq('account_id', accountId).order('created_at', { ascending: false });
+		const limit = Math.min(Number(args?.limit) || 50, 150);
+		let q = supabase
+			.from('content_posts')
+			.select('id, account_id, title, status, scheduled_date, description, likes, comments, shares, thumbnail, created_at, updated_at')
+			.eq('account_id', accountId)
+			.order('created_at', { ascending: false })
+			.limit(limit);
 		if (args?.status && args.status !== 'ALL') q = q.eq('status', args.status);
+		if (args?.cursor) q = q.lt('created_at', args.cursor);
 		const { data, error } = await q;
 		if (error) throw new Error(error.message);
-		return ok({ count: data?.length || 0, posts: data || [] });
+		const items = data || [];
+		const nextCursor = items.length === limit ? items[items.length - 1]?.created_at ?? null : null;
+		return ok({ count: items.length, nextCursor, posts: items });
 	}
 
 	if (name === 'create_or_update_content_post') {
@@ -678,9 +697,19 @@ async function handleInboxTool(name: string, args: any) {
 	}
 
 	if (name === 'get_conversation_messages') {
-		const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', args.conversationId).order('created_at', { ascending: true }).limit(Math.min(Number(args?.limit) || 50, 100));
+		const limit = Math.min(Number(args?.limit) || 50, 100);
+		let q = supabase
+			.from('messages')
+			.select('id, conversation_id, sender_id, sender_username, content, platform, sender_type, created_at')
+			.eq('conversation_id', args.conversationId)
+			.order('created_at', { ascending: false })
+			.limit(limit);
+		if (args?.before) q = q.lt('created_at', args.before);
+		const { data, error } = await q;
 		if (error) throw new Error(error.message);
-		return ok({ count: data?.length || 0, messages: data || [] });
+		const items = (data || []).slice().reverse();
+		const nextCursor = items.length === limit ? items[0]?.created_at ?? null : null;
+		return ok({ count: items.length, nextCursor, messages: items });
 	}
 
 	if (name === 'send_direct_message') {

@@ -16,7 +16,8 @@ export const load: PageLoad = async ({ params }) => {
 				.from('account_daily_analytics')
 				.select('date, reach, engaged, views, clicks, followers, instagram, facebook, combined')
 				.eq('account_id', account)
-				.order('date', { ascending: true }),
+				.order('date', { ascending: false })
+				.limit(90),
 			supabase
 				.from('account_strategy')
 				.select('bullseye_data, post_analysis_data')
@@ -24,12 +25,14 @@ export const load: PageLoad = async ({ params }) => {
 				.maybeSingle(),
 			supabase
 				.from('content_posts')
-				.select('*')
+				.select('id, title, status, scheduled_date, description, likes, comments, shares, thumbnail, transcript')
 				.eq('account_id', account)
-				.order('created_at', { ascending: false }),
+				.order('created_at', { ascending: false })
+				.limit(100),
 			supabase
 				.from('automations')
 				.select('id, name, trigger_source, trigger_value, response_content, specific_media_id, is_active')
+				.limit(100)
 		]);
 
 		const snapshot = snapshotRes.data || {};
@@ -41,7 +44,7 @@ export const load: PageLoad = async ({ params }) => {
 			media_posts: snapshot.media_posts || [],
 			facebook_posts: snapshot.facebook_posts || [],
 			media_insights: snapshot.media_insights || {},
-			historical_stats: historyRes.data || [],
+			historical_stats: (historyRes.data || []).slice().reverse(),
 			last_updated: snapshot.updated_at || null
 		};
 
